@@ -1,0 +1,484 @@
+Yes—a standalone **Melody Architect** companion makes sense. This version includes:
+
+- A clickable piano roll with scale notes and sound previews.
+- Guided steps for creating a motif, answering it, and resolving it.
+- Chords chosen around your melody, plus bass, arpeggio, ostinato, and drums.
+- A section planner and multitrack MIDI export.
+
+The cloud environment is still unavailable, so I can’t attach or browser-test a file. Save the following as **`Melody Architect.html`** and open it in Chrome or Edge. It works offline. Match its key and tempo in Beat Architect; MIDI import depends on what Beat Architect supports.
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Melody Architect</title>
+<style>
+:root{color-scheme:dark;--bg:#10121c;--panel:#1b1f30;--line:#343a52;--muted:#b1b7d0;--accent:#a99cff;--mint:#79e0be}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#f3f2ff;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 18px 60px}
+h1,h2,h3,p{margin-top:0}h1{font-size:32px;margin-bottom:4px}h2{font-size:20px}h3{font-size:16px}
+.sub,small{color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px;margin-top:18px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+label{display:flex;gap:6px;align-items:center}
+select,input,button{font:inherit}
+select,input[type=number]{background:#111524;color:white;border:1px solid var(--line);border-radius:7px;padding:8px}
+input[type=number]{width:85px}
+button{border:1px solid #535a78;border-radius:8px;background:#30364e;color:white;padding:9px 13px;cursor:pointer}
+button:hover{background:#414962}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+.primary{background:#7060c7}.primary:hover{background:#8573e4}
+.active{border-color:var(--mint);color:var(--mint)}
+.tabs button{flex:1;min-width:130px}
+#lesson{margin:16px 0 0;max-width:850px}
+.scroll{overflow:auto;padding-bottom:8px}
+#roll{display:grid;grid-template-columns:70px repeat(16,minmax(32px,1fr));gap:3px;min-width:680px}
+.note-label{display:flex;align-items:center;color:var(--muted);font-size:12px;min-height:26px}
+.cell{padding:0;min-height:26px;border-radius:4px;background:#252b40;border-color:#343b54}
+.cell.strong{background:#303850}
+.cell.bar{border-left:3px solid #b1a5ed}
+.cell.on{background:var(--accent);border-color:#d7ceff}
+.cell.playing{box-shadow:inset 0 0 0 2px var(--mint)}
+.step{font-size:10px;text-align:center;color:var(--muted);padding:3px}
+.chords{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.chord{background:#121827;padding:14px;border-radius:10px;border:1px solid var(--line)}
+.chord strong{font-size:22px;color:var(--mint)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:#131827;padding:14px;border:1px solid var(--line);border-radius:10px}
+.card label{display:block;margin-top:10px}
+.card select{width:100%}
+#status{min-height:24px;color:var(--mint);margin:14px 0 0}
+.checks label{padding:5px 0}
+.tip{border-left:3px solid var(--accent);padding-left:13px;color:#d0cbea}
+footer{color:var(--muted);margin-top:18px;font-size:13px}
+@media(max-width:700px){.cards{grid-template-columns:1fr 1fr}.panel{padding:14px}h1{font-size:27px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Melody Architect</h1>
+<p class="sub">Build a musical idea. Shape its answer. Arrange everything around it.</p>
+</header>
+
+<section class="panel">
+<div class="row between">
+<div class="row">
+<label>Key <select id="key"></select></label>
+<label>Scale <select id="mode"><option value="minor">Natural minor</option><option value="major">Major</option></select></label>
+<label>BPM <input id="tempo" type="number" min="50" max="200" value="100"></label>
+</div>
+<div class="row">
+<button id="play" class="primary">▶ Play loop</button>
+<button id="stop">■ Stop</button>
+</div>
+</div>
+<p id="scaleInfo" class="sub" style="margin:12px 0 0"></p>
+</section>
+
+<section class="panel">
+<h2>1. Build your melody</h2>
+<div class="row tabs" id="tabs">
+<button data-lesson="0" class="active">Choose a home</button>
+<button data-lesson="1">Make a motif</button>
+<button data-lesson="2">Write an answer</button>
+<button data-lesson="3">Shape the production</button>
+</div>
+<p id="lesson"></p>
+<div class="row" style="margin:16px 0">
+<button id="seed">Give me a starting motif</button>
+<button id="answer">Create an answer</button>
+<button id="resolve">Resolve the ending</button>
+<button id="clear">Clear melody</button>
+</div>
+<p class="sub">Two bars of 4/4. Each column is an eighth note. Click a note to place it; click it again for a rest. Use Tab and Enter for keyboard access.</p>
+<div class="scroll"><div id="roll" aria-label="Melody piano roll"></div></div>
+<p id="feedback" class="tip" aria-live="polite" style="margin-top:16px"></p>
+</section>
+
+<section class="panel">
+<h2>2. Build around the melody</h2>
+<p class="sub">Chord suggestions favor your melody’s strong-beat notes. They are starting points—you can choose a different harmony.</p>
+<div id="chords" class="chords"></div>
+<div class="row checks" style="margin-top:18px">
+<label><input type="checkbox" id="melody" checked> Melody</label>
+<label><input type="checkbox" id="harmony" checked> Chords</label>
+<label><input type="checkbox" id="bass" checked> Bass</label>
+<label><input type="checkbox" id="arp"> Arpeggio</label>
+<label><input type="checkbox" id="ost"> Ostinato</label>
+<label><input type="checkbox" id="drums" checked> Drums</label>
+</div>
+<p class="sub" style="margin:12px 0 0">The arpeggio follows the chords. The ostinato fills melody rests. Drum accents follow melody entrances alongside a steady backbeat.</p>
+</section>
+
+<section class="panel">
+<h2>3. Plan the arrangement</h2>
+<p class="sub">Each section lasts four bars. MIDI export repeats your two-bar idea and varies the available layers by section. Layer checkboxes above apply to both playback and export.</p>
+<div class="cards" id="sections"></div>
+</section>
+
+<section class="panel">
+<h2>4. Take it into your production</h2>
+<div class="row">
+<button id="midi" class="primary">Download arrangement MIDI</button>
+<button id="json">Save project</button>
+<button id="load">Open project</button>
+<input id="file" type="file" accept=".json,application/json" hidden>
+</div>
+<p id="status" role="status"></p>
+<p class="sub">MIDI contains separate named tracks for melody, chords, bass, arpeggio, ostinato, and drums. Import it into your DAW, select instruments, then match the key and BPM in Beat Architect.</p>
+<p class="tip">Producer’s rule: establish the melody first, then add only the parts that strengthen its rhythm, emotion, or space. More layers do not automatically make a stronger hook.</p>
+</section>
+<footer>Local synthesis only—no samples, account, or network connection required. Playback previews the two-bar loop; MIDI export renders the full arrangement. Keep a saved project file for backup.</footer>
+</main>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const NAMES=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const SCALES={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
+const PARTS=['melody','harmony','bass','arp','ost','drums'];
+const TITLES=['Melody','Chords','Bass','Arpeggio','Ostinato','Drums'];
+const LEVELS=['Space','Groove','Build','Full'];
+const MASKS=[
+ ['harmony','ost'],
+ ['melody','harmony','bass','drums'],
+ ['melody','bass','arp','drums'],
+ ['melody','harmony','bass','arp','ost','drums']
+];
+const LESSONS=[
+ 'Choose a key and scale. The grid shows only notes in that scale. The lowest and highest roots are home notes; try beginning or ending on one. Being in key is a useful constraint, not a guarantee of a strong melody.',
+ 'Start in the first bar. Use three to five notes, repeat a small rhythm, and leave at least one rest. A motif is a short recognizable idea—not a continuous stream of notes.',
+ 'Use the second bar as an answer. Repeat part of the first bar, then change its ending or direction. “Create an answer” copies your motif and changes its last note toward home.',
+ 'Listen to the melody alone, then add bass and chords. Use arpeggios for movement and ostinatos for repeated identity. Keep the intro sparse and save the fullest texture for the hook.'
+];
+let state={
+ key:0,mode:'minor',bpm:100,
+ notes:Array(16).fill(null),overrides:[null,null],
+ enabled:Object.fromEntries(PARTS.map(p=>[p,['melody','harmony','bass','drums'].includes(p)])),
+ sections:[0,1,2,3]
+};
+let ctx=null,timer=null,nextTime=0,playStep=0,visualTimers=[];
+const voices=new Set();
+function scale(){return SCALES[state.mode]}
+function degree(d,octave=60){
+ const s=scale();
+ return octave+state.key+12*Math.floor(d/7)+s[((d%7)+7)%7];
+}
+function name(m){return NAMES[((m%12)+12)%12]}
+function label(m){return name(m)+(Math.floor(m/12)-1)}
+function chord(d){
+ const notes=[degree(d,48),degree(d+2,48),degree(d+4,48)];
+ const third=notes[1]-notes[0],fifth=notes[2]-notes[0];
+ return {d,notes,title:name(notes[0])+(fifth===6?'dim':third===3?'m':'')};
+}
+function harmony(){
+ return [0,1].map(bar=>{
+  if(state.overrides[bar]!==null)return chord(state.overrides[bar]);
+  let best=chord(0),top=-Infinity;
+  for(let d=0;d<7;d++){
+   const c=chord(d),pcs=c.notes.map(n=>n%12);
+   let score=d===0?0.4:0;
+   state.notes.slice(bar*8,bar*8+8).forEach((n,i)=>{
+    if(n!==null)score+=(pcs.includes(degree(n)%12)?1:-0.3)*(i%2===0?3:1);
+   });
+   if(score>top){top=score;best=c}
+  }
+  return best;
+ });
+}
+function persist(){
+ try{localStorage.setItem('melody-architect-v1',JSON.stringify(state))}catch(e){}
+}
+function status(text){$('status').textContent=text}
+function chooseLesson(n){
+ $('lesson').textContent=LESSONS[n];
+ document.querySelectorAll('[data-lesson]').forEach(b=>b.classList.toggle('active',+b.dataset.lesson===n));
+}
+function render(){
+ $('key').value=state.key;$('mode').value=state.mode;$('tempo').value=state.bpm;
+ PARTS.forEach(p=>$(p).checked=state.enabled[p]);
+ $('scaleInfo').textContent=NAMES[state.key]+' '+state.mode+' • '+scale().map(n=>name(60+state.key+n)).join(' · ');
+ const roll=$('roll');roll.replaceChildren();
+ roll.append(document.createElement('div'));
+ for(let s=0;s<16;s++){
+  const t=document.createElement('div');t.className='step';
+  t.textContent=(s<8?'1:':'2:')+(Math.floor(s%8/2)+1)+(s%2?' &':'');
+  roll.append(t);
+ }
+ for(let d=14;d>=0;d--){
+  const l=document.createElement('div');l.className='note-label';
+  l.textContent=label(degree(d))+(d%7===0?' •':'');roll.append(l);
+  for(let s=0;s<16;s++){
+   const b=document.createElement('button');
+   b.className='cell'+(s%2===0?' strong':'')+(s===8?' bar':'')+(state.notes[s]===d?' on':'');
+   b.dataset.step=s;b.dataset.degree=d;
+   b.setAttribute('aria-label','Bar '+(s<8?1:2)+', eighth note '+(s%8+1)+', '+label(degree(d)));
+   b.setAttribute('aria-pressed',String(state.notes[s]===d));
+   b.title=b.getAttribute('aria-label');
+   roll.append(b);
+  }
+ }
+ const hs=harmony();$('chords').replaceChildren();
+ hs.forEach((c,bar)=>{
+  const box=document.createElement('div');box.className='chord';
+  const heading=document.createElement('strong');heading.textContent='Bar '+(bar+1)+': '+c.title;
+  const info=document.createElement('div');info.className='sub';info.textContent=c.notes.map(name).join(' · ');
+  const sel=document.createElement('select');sel.style.marginTop='10px';
+  sel.setAttribute('aria-label','Chord for bar '+(bar+1));
+  sel.add(new Option('Follow melody automatically','auto'));
+  for(let d=0;d<7;d++)sel.add(new Option(chord(d).title,String(d)));
+  sel.value=state.overrides[bar]===null?'auto':String(state.overrides[bar]);
+  sel.onchange=()=>{stop();state.overrides[bar]=sel.value==='auto'?null:+sel.value;render()};
+  box.append(heading,info,sel);$('chords').append(box);
+ });
+ $('sections').replaceChildren();
+ ['Intro','Verse','Lift','Hook'].forEach((title,i)=>{
+  const box=document.createElement('div');box.className='card';
+  const h=document.createElement('h3');h.textContent=title+' · bars '+(i*4+1)+'–'+(i*4+4);
+  const select=document.createElement('select');select.setAttribute('aria-label',title+' density');
+  LEVELS.forEach((l,j)=>select.add(new Option(l,String(j))));
+  select.value=state.sections[i];
+  const detail=document.createElement('small');
+  const describe=()=>{detail.textContent=MASKS[state.sections[i]].filter(p=>state.enabled[p]).map(p=>TITLES[PARTS.indexOf(p)]).join(', ')||'Silence'};
+  select.onchange=()=>{state.sections[i]=+select.value;describe();persist()};
+  describe();box.append(h,select,detail);$('sections').append(box);
+ });
+ feedback();persist();
+}
+function feedback(){
+ const ns=state.notes.filter(n=>n!==null);
+ if(!ns.length){$('feedback').textContent='Start with a note on beat 1. The dots mark roots—the notes most likely to feel like home.';return}
+ const rests=16-ns.length;
+ let leaps=0;
+ for(let i=1;i<ns.length;i++)if(Math.abs(degree(ns[i])-degree(ns[i-1]))>7)leaps++;
+ const last=ns[ns.length-1];
+ const text=[
+ ns.length+' notes and '+rests+' rests.',
+ rests===0?'Try removing a few notes to give the phrase room to breathe.':'Your rests create space for the rhythm and accompaniment.',
+ last%7===0?'The final note lands on the root, giving the phrase a clear home.':'For a more settled ending, try the root. Leave this ending for a more open feeling.',
+ leaps>1?'Several leaps exceed an octave’s fifth; try answering a large leap with a small step.':'Listen for a contour you can sing back.'
+ ];
+ $('feedback').textContent=text.join(' ');
+}
+function audio(){
+ if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+ return ctx.resume();
+}
+function tone(note,time,duration,gain=0.1,type='triangle'){
+ const o=ctx.createOscillator(),g=ctx.createGain();
+ o.type=type;o.frequency.value=440*Math.pow(2,(note-69)/12);
+ const end=time+Math.max(0.05,duration);
+ g.gain.setValueAtTime(0,time);
+ g.gain.linearRampToValueAtTime(gain,time+0.008);
+ g.gain.exponentialRampToValueAtTime(0.001,end);
+ o.connect(g).connect(ctx.destination);o.start(time);o.stop(end+0.02);
+ voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};
+}
+function percussion(note,time,duration){
+ if(note===36){
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.frequency.setValueAtTime(140,time);o.frequency.exponentialRampToValueAtTime(42,time+0.12);
+  g.gain.setValueAtTime(0.32,time);g.gain.exponentialRampToValueAtTime(0.001,time+0.18);
+  o.connect(g).connect(ctx.destination);o.start(time);o.stop(time+0.2);
+  voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};return;
+ }
+ const len=note===42?0.05:0.13;
+ const buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*len),ctx.sampleRate);
+ const data=buffer.getChannelData(0);
+ for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+ const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),g=ctx.createGain();
+ source.buffer=buffer;filter.type='highpass';filter.frequency.value=note===42?6500:1400;
+ g.gain.setValueAtTime(note===42?0.065:0.15,time);
+ g.gain.exponentialRampToValueAtTime(0.001,time+len);
+ source.connect(filter).connect(g).connect(ctx.destination);source.start(time);source.stop(time+len);
+ voices.add(source);source.onended=()=>{voices.delete(source);source.disconnect();filter.disconnect();g.disconnect()};
+}
+// Events use eighth-note positions. Both audio and MIDI use the same arrangement rules.
+function eventsAt(s,allowed){
+ const events=[],bar=Math.floor(s/8),local=s%8,c=harmony()[bar],n=state.notes[s];
+ const add=(part,note,length,velocity)=>{if(allowed.includes(part)&&state.enabled[part])events.push({part,note,length,velocity})};
+ if(n!==null)add('melody',degree(n),0.85,92);
+ if(local===0)c.notes.forEach(note=>add('harmony',note,7.4,52));
+ if(local%4===0)add('bass',c.notes[0]-12,3.2,76);
+ add('arp',c.notes[[0,1,2,1][local%4]]+12,0.65,49);
+ if(n===null&&local%2===1)add('ost',c.notes[local%3]+12,0.6,57);
+ const kick=local===0||local===4||(n!==null&&(s===0||state.notes[s-1]===null)&&local%2===0);
+ if(kick)add('drums',36,0.25,95);
+ if(local===2||local===6)add('drums',38,0.25,86);
+ add('drums',42,0.2,local%2?43:61);
+ return events;
+}
+function stop(){
+ if(timer!==null)clearInterval(timer);timer=null;
+ visualTimers.forEach(clearTimeout);visualTimers=[];
+ voices.forEach(v=>{try{v.stop()}catch(e){}});voices.clear();
+ document.querySelectorAll('.playing').forEach(el=>el.classList.remove('playing'));
+ $('play').textContent='▶ Play loop';
+}
+async function play(){
+ stop();
+ try{await audio()}catch(e){status('Audio could not start. Try Chrome or Edge.');return}
+ if(!state.notes.some(n=>n!==null)){status('Add a melody note first.');return}
+ nextTime=ctx.currentTime+0.07;playStep=0;
+ $('play').textContent='Playing…';
+ const schedule=()=>{
+  const stepDuration=30/state.bpm;
+  while(nextTime<ctx.currentTime+0.12){
+   const s=playStep%16;
+   eventsAt(s,PARTS).forEach(e=>{
+    if(e.part==='drums')percussion(e.note,nextTime,e.length*stepDuration);
+    else tone(e.note,nextTime,e.length*stepDuration,
+     e.velocity/127*(e.part==='harmony'?0.07:e.part==='bass'?0.14:0.12),
+     e.part==='bass'?'sine':'triangle');
+   });
+   const id=setTimeout(()=>{
+    visualTimers=visualTimers.filter(v=>v!==id);
+    document.querySelectorAll('.playing').forEach(el=>el.classList.remove('playing'));
+    document.querySelectorAll('.cell[data-step="'+s+'"]').forEach(el=>el.classList.add('playing'));
+   },Math.max(0,(nextTime-ctx.currentTime)*1000));
+   visualTimers.push(id);nextTime+=stepDuration;playStep++;
+  }
+ };
+ schedule();timer=setInterval(schedule,25);
+ status('Playing the two-bar loop. Export MIDI to hear the planned 16-bar arrangement in your DAW.');
+}
+function download(data,type,filename){
+ const url=URL.createObjectURL(new Blob([data],{type}));
+ const a=document.createElement('a');a.href=url;a.download=filename;a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function vlq(n){
+ let out=[n&127];while((n>>=7)>0)out.unshift((n&127)|128);return out;
+}
+function chunk(tag,bytes){
+ const n=bytes.length;
+ return [...Array.from(tag,c=>c.charCodeAt(0)),(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255,...bytes];
+}
+function midi(){
+ if(!state.notes.some(n=>n!==null)){status('Add a melody before exporting.');return}
+ const ticks=480,stepTicks=240,totalSteps=128,totalTicks=totalSteps*stepTicks;
+ const tempo=Math.round(60000000/state.bpm);
+ const conductor=[
+  0,255,81,3,(tempo>>16)&255,(tempo>>8)&255,tempo&255,
+  0,255,88,4,4,2,24,8
+ ];
+ ['Intro','Verse','Lift','Hook'].forEach((title,i)=>{
+  const bytes=Array.from(title,c=>c.charCodeAt(0));
+  conductor.push(...vlq(i===0?0:32*stepTicks),255,6,bytes.length,...bytes);
+ });
+ conductor.push(...vlq(32*stepTicks),255,47,0);
+ const tracks=[chunk('MTrk',conductor)];
+ PARTS.forEach((part,index)=>{
+  const channel=part==='drums'?9:index;
+  const title=Array.from(TITLES[index],c=>c.charCodeAt(0));
+  const out=[0,255,3,title.length,...title];
+  const programs=[80,0,33,10,11,0];
+  if(part!=='drums')out.push(0,192|channel,programs[index]);
+  const ev=[];
+  for(let s=0;s<totalSteps;s++){
+   const section=Math.floor(s/32),allowed=MASKS[state.sections[section]];
+   eventsAt(s%16,allowed).filter(e=>e.part===part).forEach(e=>{
+    const start=s*stepTicks,end=Math.min(totalTicks,start+Math.round(e.length*stepTicks));
+    ev.push({t:start,on:true,n:e.note,v:e.velocity},{t:end,on:false,n:e.note,v:0});
+   });
+  }
+  ev.sort((a,b)=>a.t-b.t||Number(a.on)-Number(b.on)||a.n-b.n);
+  let previous=0;
+  ev.forEach(e=>{
+   out.push(...vlq(e.t-previous),(e.on?144:128)|channel,e.n,e.v);previous=e.t;
+  });
+  out.push(...vlq(totalTicks-previous),255,47,0);
+  tracks.push(chunk('MTrk',out));
+ });
+ const header=chunk('MThd',[0,1,0,tracks.length,(ticks>>8)&255,ticks&255]);
+ download(new Uint8Array([...header,...tracks.flat()]),'audio/midi','Melody-Architect-Arrangement.mid');
+ status('Exported 16 bars in separate MIDI tracks. Project tempo: '+state.bpm+' BPM.');
+}
+function validProject(p){
+ return p&&Number.isInteger(p.key)&&p.key>=0&&p.key<12&&['major','minor'].includes(p.mode)&&
+ Number.isInteger(p.bpm)&&p.bpm>=50&&p.bpm<=200&&
+ Array.isArray(p.notes)&&p.notes.length===16&&p.notes.every(n=>n===null||(Number.isInteger(n)&&n>=0&&n<=14))&&
+ Array.isArray(p.overrides)&&p.overrides.length===2&&p.overrides.every(n=>n===null||(Number.isInteger(n)&&n>=0&&n<7))&&
+ Array.isArray(p.sections)&&p.sections.length===4&&p.sections.every(n=>Number.isInteger(n)&&n>=0&&n<4)&&
+ p.enabled&&PARTS.every(k=>typeof p.enabled[k]==='boolean');
+}
+NAMES.forEach((n,i)=>$('key').add(new Option(n,String(i))));
+try{
+ const saved=JSON.parse(localStorage.getItem('melody-architect-v1'));
+ if(validProject(saved))state=saved;
+}catch(e){}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-lesson]');if(b)chooseLesson(+b.dataset.lesson)};
+$('roll').onclick=async e=>{
+ const b=e.target.closest('.cell');if(!b)return;
+ stop();const s=+b.dataset.step,d=+b.dataset.degree;
+ state.notes[s]=state.notes[s]===d?null:d;
+ const sounding=state.notes[s]!==null;render();
+ const replacement=document.querySelector('.cell[data-step="'+s+'"][data-degree="'+d+'"]');
+ if(replacement)replacement.focus({preventScroll:true});
+ if(sounding){try{await audio();tone(degree(d),ctx.currentTime,0.22)}catch(e){status('Audio preview unavailable.')}}
+};
+$('key').onchange=()=>{stop();state.key=+$('key').value;render()};
+$('mode').onchange=()=>{stop();state.mode=$('mode').value;render()};
+$('tempo').onchange=()=>{
+ const value=+$('tempo').value;
+ if(!Number.isInteger(value)||value<50||value>200){$('tempo').value=state.bpm;return}
+ stop();state.bpm=value;persist();
+};
+PARTS.forEach(p=>$(p).onchange=()=>{stop();state.enabled[p]=$(p).checked;render()});
+$('seed').onclick=()=>{
+ if(state.notes.some(n=>n!==null)&&!confirm('Replace the melody with a starting motif?'))return;
+ stop();state.notes=[7,null,9,8,null,7,4,null,null,null,null,null,null,null,null,null];
+ state.overrides=[null,null];render();chooseLesson(2);
+};
+$('answer').onclick=()=>{
+ if(!state.notes.slice(0,8).some(n=>n!==null)){status('Write a first-bar motif before creating its answer.');return}
+ if(state.notes.slice(8).some(n=>n!==null)&&!confirm('Replace the second bar with an answer?'))return;
+ stop();state.notes.splice(8,8,...state.notes.slice(0,8));
+ const filled=state.notes.map((n,i)=>n!==null&&i>=8?i:-1).filter(i=>i>=0);
+ const last=filled[filled.length-1];
+ state.notes[last]=7;state.overrides[1]=null;render();
+ status('Repeated your motif and resolved the last note to the middle root. Change any notes to make it yours.');
+};
+$('resolve').onclick=()=>{
+ const last=state.notes.map((n,i)=>n!==null?i:-1).filter(i=>i>=0).pop();
+ if(last===undefined){status('Add some notes first.');return}
+ stop();const n=state.notes[last];
+ state.notes[last]=[0,7,14].sort((a,b)=>Math.abs(a-n)-Math.abs(b-n))[0];
+ render();status('Moved the final note to the nearest root.');
+};
+$('clear').onclick=()=>{
+ if(!confirm('Clear the melody?'))return;
+ stop();state.notes=Array(16).fill(null);state.overrides=[null,null];render();
+};
+$('play').onclick=play;$('stop').onclick=stop;$('midi').onclick=midi;
+$('json').onclick=()=>{
+ download(JSON.stringify(state,null,2),'application/json','Melody-Architect-Project.json');
+ status('Project saved. This includes melody, harmony choices, layers, and arrangement.');
+};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+ const f=$('file').files[0];if(!f)return;
+ try{
+  if(f.size>100000)throw new Error('Too large');
+  const data=JSON.parse(await f.text());
+  if(!validProject(data))throw new Error('Invalid project');
+  stop();state={
+   key:data.key,mode:data.mode,bpm:data.bpm,notes:[...data.notes],
+   overrides:[...data.overrides],sections:[...data.sections],
+   enabled:Object.fromEntries(PARTS.map(p=>[p,data.enabled[p]]))
+  };
+  render();status('Project loaded.');
+ }catch(e){status('Could not open this file. Choose a Melody Architect project JSON.')}
+ $('file').value='';
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+chooseLesson(0);render();
+</script>
+</body>
+</html>
+```
